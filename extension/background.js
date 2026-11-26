@@ -147,7 +147,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
             ? { ok: true, texts }
             : { ok: true, text: texts[0] },
         ),
-      (e) => reply({ ok: false, error: errorText(e) }),
+      (e) => reply({
+        ok: false,
+        error: errorText(e),
+        unsupportedSegment: provider === "tencent" && e.retryable === false,
+      }),
     );
     return true;
   }

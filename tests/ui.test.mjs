@@ -14,7 +14,7 @@ async function snapshot(page){
 export async function runUiRegression(options={}){
   const work=path.join(root,'work');await fs.mkdir(work,{recursive:true});
   const profile=await fs.mkdtemp(path.join(work,'ui-regression-'));
-  const extension=path.join(root,'extension');
+  const extension=options.extension||globalThis.process?.env.CLEAR_TRANSLATE_EXTENSION||path.join(root,'extension');
   const executablePath=options.executablePath||globalThis.process?.env.CLEAR_TRANSLATE_CHROMIUM||chromium.executablePath();
   const context=await chromium.launchPersistentContext(profile,{executablePath,headless:true,args:['--headless=new',`--disable-extensions-except=${extension}`,`--load-extension=${extension}`],viewport:{width:1440,height:1000}});
   try{
@@ -89,8 +89,89 @@ export async function runUiRegression(options={}){
     assert.equal(requested,true);await page.locator('#late-close').click();await page.waitForTimeout(500);
     assert.equal(await page.locator('#late '+own).count(),0);
     assert.equal(await page.locator('#late input').getAttribute('placeholder'),'A unique late placeholder');
+    await page.close();
+    await worker.evaluate(()=>testDelay=20);
+    const layout=await fs.readFile(path.join(root,'tests/fixtures/page-layout.html'),'utf8');
+    for(const domain of ['mail.qq.com','antigravity.google']){
+      const url=`https://${domain}/clear-translate-ui-test`;
+      await context.route(url,r=>r.fulfill({contentType:'text/html',body:layout}));
+      const site=await context.newPage();
+      site.on('pageerror',error=>errors.push(error.message));
+      await site.goto(url);
+      if(domain==='mail.qq.com') await site.evaluate(()=>document.documentElement.setAttribute('translate','no'));
+      const rowSpacing=el=>el.getBoundingClientRect().top-document.querySelector('#tight').getBoundingClientRect().top;
+      const originalSpacing=await site.locator('#following').evaluate(rowSpacing);
+      await worker.evaluate(()=>testRequests=[]);
+      await site.locator('button.orb').click();
+      await site.waitForFunction(()=>document.querySelector('#tight').title.includes('译文'));
+      assert.equal(await site.locator('#following').evaluate(rowSpacing),originalSpacing);
+      await site.locator('#card-body .translation').waitFor();
+      await site.locator('h2 .translation').waitFor();
+      await site.locator('#contents-parent .translation').waitFor();
+      if(domain==='mail.qq.com'){
+        assert.equal(await site.locator('.mail-list-page-wide-item '+own+',.xmail-cmp-account '+own).count(),0);
+        assert.ok(!(await worker.evaluate(()=>testRequests)).some(text=>/fake mail preview|Synthetic Account/.test(text)));
+        assert.equal(await site.locator('.feature-description '+own).count(),0);
+      }else{
+        await site.locator('.feature-description .translation').waitFor();
+        assert.equal(await site.locator('.feature-description').getAttribute('translate'),'no');
+      }
+      assert.equal(await site.locator('nav '+own+', p[translate="no"]:not(.feature-description) '+own).count(),0);
+      if(domain==='mail.qq.com'){
+        assert.equal(await site.locator('#fade '+own+', #new-language '+own+', #scroll-text '+own).count(),0);
+        await site.locator('#fade').evaluate(el=>el.classList.add('on'));
+        await site.locator('#fade .translation').waitFor();
+        await site.locator('#new-language').evaluate(el=>el.lang='ja');
+        await site.locator('#new-language .translation').waitFor();
+        await site.locator('#later').evaluate(el=>el.scrollIntoView());
+        await site.locator('#scroll-text .translation').waitFor();
+        await site.locator('#scroll-text').evaluate(el=>el.textContent='Replacement text in a recycled paragraph.');
+        await site.waitForFunction(()=>document.querySelector('#scroll-text [data-clear-translate]')?.shadowRoot.querySelector('.translation')?.textContent.includes('Replacement text'));
+      }
+      await site.locator('button.orb').click();
+      assert.equal(await site.locator('#tight').getAttribute('title'),'Original hint');
+      assert.equal(await site.locator('.translation').count(),0);
+      await site.close();
+    }
+    const feed=await fs.readFile(path.join(root,'tests/fixtures/x-feed.html'),'utf8');
+    await context.route('https://x.com/clear-translate-ui-test',r=>r.fulfill({contentType:'text/html',body:feed}));
+    const x=await context.newPage();
+    x.on('pageerror',error=>errors.push(error.message));
+    await x.goto('https://x.com/clear-translate-ui-test');
+    await x.locator('button.orb').click();
+    await x.locator('#tweet .translation').waitFor();
+    await x.locator('#quote + '+own+' .translation').waitFor();
+    await x.locator('#card-body .translation').waitFor();
+    assert.equal(await x.locator('.profile '+own+',.right '+own+',#a11y '+own).count(),0);
+    assert.match(await x.locator('#stamp').getAttribute('title'),/10月28日/);
+    await x.locator('#lazy').evaluate(el=>el.classList.remove('hidden'));
+    await x.locator('#lazy .translation').waitFor();
+    await x.locator('button.orb').click();
+    assert.equal(await x.locator('#stamp').getAttribute('title'),'12:18 PM · Oct 28, 2026');
+    await x.close();
+    const tencentUrl='https://example.com/clear-translate-tencent-test';
+    await context.route(tencentUrl,r=>r.fulfill({contentType:'text/html',body:`
+      <main><p>Rejected single paragraph.</p><p>Another readable paragraph.</p>
+      <p id="after-unsupported">The remaining paragraph must still translate.</p></main>`}));
+    await worker.evaluate(async()=>{
+      await chrome.storage.local.set({engine:'tencent'});
+      globalThis.fetch=async(url,options)=>{
+        if(!String(url).startsWith('https://transmart.qq.com/'))throw new Error('Unexpected network request');
+        const texts=JSON.parse(options.body).source.text_list;
+        return new Response(JSON.stringify(texts[0].startsWith('Rejected')
+          ? {header:{ret_code:'error'}}
+          : {auto_translation:['继续翻译剩余段落']}),{status:200});
+      };
+    });
+    const tencent=await context.newPage();
+    tencent.on('pageerror',error=>errors.push(error.message));
+    await tencent.goto(tencentUrl);
+    await tencent.locator('button.orb').click();
+    await tencent.locator('#after-unsupported .translation').waitFor();
+    assert.match(await tencent.locator('button.orb').getAttribute('title'),/腾讯未能识别/);
+    await tencent.close();
     assert.deepEqual(errors,[]);
-    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixtureOnly:true};
+    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixedRows:true,mailPreviewProtection:true,linkedCardsAndBoxlessWrappers:true,scopedOptOut:true,delayedVisibility:true,languageChange:true,scrollAndRecycle:true,xPostsAndDates:true,tencentIsolatedError:true,fixtureOnly:true};
   }finally{await context.close();}
 }
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  body { font: 16px/22px Arial; }
+  main { max-width: 620px; }
+  .row { height: 26px; overflow: visible; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .delayed { opacity: 0; transition: opacity .2s .35s; }
+  .delayed.on { opacity: 1; }
+  .distant { margin: 2600px 0 0; content-visibility: auto; contain-intrinsic-size: auto 200px; }
+</style>
+<nav>Navigation labels should remain original</nav>
+<main>
+  <div class="feature-copy">
+    <p class="feature-description" translate="no">Readable product overview marked with an overly broad website opt-out.</p>
+    <p translate="no">Do not translate the demo editor instructions.</p>
+  </div>
+  <div class="xmail-cmp-account">Synthetic Account Identity</div>
+  <div class="row mail-list-page-wide-item"><div class="clamp">A fake mail preview keeps its fixed height.</div></div>
+  <div class="row"><div class="clamp" id="tight" title="Original hint">This description belongs to a tightly packed card.</div></div>
+  <div class="row" id="following">中文行</div>
+  <a href="#article"><h2><span id="headline">An independently translated article heading</span></h2>
+    <p id="card-body">This linked card contains a full sentence.</p></a>
+  <div id="contents-parent"><div style="display:contents"><span>Text inside a boxless wrapper.</span></div></div>
+  <p class="delayed" id="fade">A delayed section outside an overlay still gets translated.</p>
+  <p id="new-language">新機能</p>
+  <div class="distant" id="later">
+    <p id="scroll-text">A far paragraph should translate when the reader scrolls to it.</p>
+  </div>
+</main>
+</html>

@@ -3,7 +3,27 @@
   globalThis.__clearTranslateV1 = true;
 
   const OWN = "data-clear-translate";
-  const SKIP = `script,style,noscript,pre,textarea,input,select,option,video,audio,track,.html5-video-player,svg,canvas,math,iframe,[hidden],[inert],[contenteditable]:not([contenteditable="false"]),[translate="no"],.notranslate,[aria-hidden="true"],[${OWN}]`;
+  const SKIP = `script,style,noscript,pre,textarea,input,select,option,video,audio,track,.html5-video-player,svg,canvas,math,iframe,[hidden],[inert],[contenteditable]:not([contenteditable="false"]),[aria-hidden="true"],[${OWN}]`;
+  const OPT_OUT = '[translate="no"],.notranslate';
+  const isQQMail = /(^|\.)mail\.qq\.com$/i.test(location.hostname);
+  const isAntigravity = location.hostname === "antigravity.google";
+  const MAIL_LIST = ".mail-list-page-wide-item,.xmail-cmp-account";
+  function skipElement(el, pageTranslation = true) {
+    if (!el || el.closest(SKIP)) return true;
+    if (pageTranslation && isQQMail && el.closest(MAIL_LIST)) return true;
+    const optOut = el.closest(OPT_OUT);
+    if (!optOut) return false;
+    // 启用清译后允许翻译整页级别的 opt-out，局部代码、演示等标记仍有效。
+    if (optOut === document.documentElement || optOut === document.body) return false;
+    // 首页说明是可读正文；只豁免这组段落自身的标记，保留演示和代码的保护。
+    return !(
+      isAntigravity &&
+      optOut.matches(
+        '.feature-copy > p.feature-description[translate="no"]:not(.notranslate)',
+      ) &&
+      !optOut.parentElement.closest(OPT_OUT)
+    );
+  }
   const BLOCK =
     "p,li,h1,h2,h3,h4,h5,h6,blockquote,figcaption,td,th,dd,dt,div,section,article,main";
   const LAYER =
@@ -62,7 +82,7 @@
   function uiTarget(node) {
     const parent = node.parentElement,
       control = parent?.closest(CONTROL);
-    if (!control || control.closest(PROSE)) return null;
+    if (!control || parent.closest(PROSE)) return null;
     let label = parent;
     while (
       label !== control &&
@@ -76,7 +96,7 @@
     return label;
   }
   function compact(el) {
-    return !!el.closest(CONTROL) && !el.matches(PROSE);
+    return !!el.closest(CONTROL) && !el.closest(PROSE);
   }
   const commonLabels = new Map(
     Object.entries({
@@ -120,41 +140,50 @@
       uiTitles.delete(el);
     }
   }
+  function setUiTitle(s, el) {
+    let record = uiTitles.get(el);
+    if (!record) {
+      record = {
+        before: el.getAttribute("title"),
+        after: null,
+        values: new Map(),
+      };
+      uiTitles.set(el, record);
+    } else if (el.getAttribute("title") !== record.after) {
+      record.before = el.getAttribute("title");
+    }
+    record.values.set(s, s.translation);
+    record.after = [record.before, ...record.values.values()]
+      .filter(Boolean)
+      .join(" · ");
+    el.setAttribute("title", record.after);
+    s.titleEl = el;
+  }
   function fitCompact(s) {
     if (!s.compact || !s.slot?.isConnected) return;
     const control = s.el.closest(CONTROL);
     if (!control) return;
+    s.slot.style.setProperty("display", "none", "important");
+    const before = control.getBoundingClientRect();
+    const parent = control.parentElement.getBoundingClientRect();
     s.slot.style.setProperty("display", "inline", "important");
-    const r = s.slot.getBoundingClientRect(),
-      c = control.getBoundingClientRect();
+    const r = s.slot.getBoundingClientRect();
+    const c = control.getBoundingClientRect();
     const clipped = getComputedStyle(s.el);
     const truncated =
       ["hidden", "clip"].includes(clipped.overflowX) &&
       s.el.scrollWidth > s.el.clientWidth + 1;
     if (
       truncated ||
+      c.height > before.height + 1 ||
       r.top < c.top - 1 ||
       r.bottom > c.bottom + 1 ||
       r.left < c.left - 1 ||
-      r.right > c.right + 1
+      r.right > c.right + 1 ||
+      (parent.width > before.width && r.right > parent.right + 1)
     ) {
       s.slot.style.setProperty("display", "none", "important");
-      let record = uiTitles.get(control);
-      if (!record) {
-        record = {
-          before: control.getAttribute("title"),
-          after: null,
-          values: new Map(),
-        };
-        uiTitles.set(control, record);
-      } else if (control.getAttribute("title") !== record.after)
-        record.before = control.getAttribute("title");
-      record.values.set(s, s.translation);
-      record.after = [record.before, ...record.values.values()]
-        .filter(Boolean)
-        .join(" · ");
-      control.setAttribute("title", record.after);
-      s.titleEl = control;
+      setUiTitle(s, control);
     } else removeUiTitle(s);
   }
   const normal = (text) => text.replace(/\s+/gu, " ").trim();
@@ -217,7 +246,7 @@
     const sheet = document.createElement("style");
     sheet.textContent = style;
     root.append(sheet);
-    where.append(h);
+    where?.append(h);
     return { h, root };
   }
   function button(label, click) {
@@ -260,7 +289,7 @@
     const visibility = new Map();
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
-        return n.parentElement?.closest(SKIP) ||
+        return skipElement(n.parentElement) ||
           !visibleText(n, visibility) ||
           (isX && !blockFor(n))
           ? NodeFilter.FILTER_REJECT
@@ -663,34 +692,7 @@
         uiObserver.disconnect();
         uiObserver.observe(document.documentElement, { childList: true });
         uiObserver.observe(uiBody, { childList: true });
-        if (active) {
-          mutations?.observe(uiBody, {
-            childList: true,
-            subtree: true,
-            characterData: true,
-            attributes: true,
-            attributeFilter: [
-              "title",
-              "hidden",
-              "aria-hidden",
-              "class",
-              "style",
-              "dir",
-              "data-testid",
-              "open",
-              "inert",
-              "role",
-              "aria-modal",
-              "popover",
-              "data-state",
-              "placeholder",
-              "data-visibility-visible",
-              "aria-expanded",
-              "aria-controls",
-            ],
-          });
-          scan();
-        } else watchAutoEnglish();
+        if (!active) watchAutoEnglish();
       }
     });
     uiObserver.observe(document.documentElement, { childList: true });
@@ -783,7 +785,7 @@
   function readText(el, visibility = new Map()) {
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
-        return n.parentElement?.closest(SKIP) ||
+        return skipElement(n.parentElement) ||
           blockFor(n) !== el ||
           !visibleText(n, visibility)
           ? NodeFilter.FILTER_REJECT
@@ -807,8 +809,15 @@
       const prose = node.parentElement.closest(PROSE);
       if (!prose || identity.contains(prose)) return null;
     }
-    if (!isX || node.parentElement?.closest(LAYER))
-      return uiTarget(node) || node.parentElement?.closest(BLOCK);
+    if (!isX || node.parentElement?.closest(LAYER)) {
+      const control = uiTarget(node);
+      if (control) return control;
+      for (let el = node.parentElement; el; el = el.parentElement) {
+        if (el.matches(BLOCK) && getComputedStyle(el).display !== "contents")
+          return el;
+      }
+      return null;
+    }
     // X只使用已确认的正文入口，身份、导航、辅助提示不回退到整页扫描。
     const tweet = node.parentElement?.closest(X_POST);
     if (tweet) return tweet;
@@ -828,13 +837,30 @@
   }
   function nearViewport(el) {
     const r = el.getBoundingClientRect();
-    return r.bottom >= -900 && r.top <= innerHeight + 1400;
+    return (
+      r.right > 0 &&
+      r.left < innerWidth &&
+      r.bottom >= -900 &&
+      r.top <= innerHeight + 1400
+    );
   }
   function enqueue(s) {
     if (s.phase !== "idle") return;
     s.phase = "queued";
     queue.push(s);
   }
+  let viewportTimer;
+  window.addEventListener("scroll", () => {
+    if (!active || viewportTimer) return;
+    // 滚动容器和虚拟列表的可见性变化不总会产生新的交叉事件。
+    viewportTimer = setTimeout(() => {
+      viewportTimer = null;
+      if (!active) return;
+      for (const s of states.values())
+        if (s.phase === "idle" && nearViewport(s.el)) enqueue(s);
+      pump();
+    }, 100);
+  }, { capture: true, passive: true });
   function localizeXDates(root = document.body) {
     if (!isX || !active) return;
     const scope = root.nodeType === 1 ? root : root.parentElement;
@@ -919,9 +945,9 @@
     if (
       !el.isConnected ||
       (placeholder
-        ? el.parentElement?.closest(SKIP) ||
+        ? skipElement(el.parentElement) ||
           el.matches('[translate="no"],.notranslate,[aria-hidden="true"]')
-        : el.closest(SKIP)) ||
+        : skipElement(el)) ||
       (placeholder && isX && !el.closest(LAYER)) ||
       el.closest(IDENTITY) ||
       (isGithub &&
@@ -932,14 +958,17 @@
       !translatable(text, el)
     )
       return false;
-    if (
-      preserveNavigation &&
-      !el.closest(LAYER) &&
-      el.closest(
-        'nav,aside,header,footer,[role="navigation"],[role="complementary"]',
+    if (preserveNavigation && !el.closest(LAYER)) {
+      const region = el.closest(
+        'nav,aside,header,footer,[role="navigation"],[role="complementary"],[role="banner"],[role="contentinfo"]',
+      );
+      if (
+        region &&
+        !(region.matches("header,footer") &&
+          region.closest('article,[role="article"]'))
       )
-    )
-      return false;
+        return false;
+    }
     return readableElement(el, visibility);
   }
   function stateText(s, visibility = new Map()) {
@@ -976,7 +1005,9 @@
     ballButton.classList.toggle("active", active);
     ballButton.classList.toggle(
       "busy",
-      active && running && done < counted.length,
+      active &&
+        running &&
+        counted.some((s) => ["queued", "working"].includes(s.phase)),
     );
     ballButton.title =
       lastError ||
@@ -1050,8 +1081,11 @@
       engine,
       priority,
     });
-    if (!result?.ok)
-      throw new Error(result?.error || "没有收到翻译结果，请重试。");
+    if (!result?.ok) {
+      const error = new Error(result?.error || "没有收到翻译结果，请重试。");
+      error.unsupportedSegment = result?.unsupportedSegment === true;
+      throw error;
+    }
     return result.text;
   }
   function discardState(s) {
@@ -1063,6 +1097,93 @@
     observer?.unobserve(s.el);
     if (states.get(s.el) === s) states.delete(s.el);
   }
+  function translationPlacement(el) {
+    if (compact(el)) return "compact";
+    const style = getComputedStyle(el);
+    const clamp = Number.parseInt(style.webkitLineClamp, 10) > 0;
+    const lineHeight =
+      parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.35;
+    for (let box = el; box && box !== document.body; box = box.parentElement) {
+      const css = box === el ? style : getComputedStyle(box);
+      const clipped = ["hidden", "clip"].includes(css.overflowY);
+      const height = box.computedStyleMap?.().get("height");
+      // 短行里的换行或外置译文会压到下一行，保留原尺寸并通过标题显示译文。
+      if (
+        (css.whiteSpace === "nowrap" && css.textOverflow === "ellipsis") ||
+        (clipped &&
+          box.clientHeight <= lineHeight * 1.75 &&
+          !(box === el && clamp)) ||
+        (height?.unit === "px" &&
+          height.value <= lineHeight * 2.5 &&
+          !(box === el && clamp))
+      )
+        return "title";
+      if (box.matches(LAYER)) break;
+    }
+    if (
+      ["flex", "inline-flex"].includes(style.display) &&
+      style.flexDirection.startsWith("row")
+    )
+      return "title";
+    if (["absolute", "fixed"].includes(style.position)) return "title";
+    if (clamp) {
+      const parentDisplay = getComputedStyle(el.parentElement).display;
+      if (
+        ["static", "relative"].includes(style.position) &&
+        !parentDisplay.includes("grid") &&
+        !(parentDisplay.includes("flex") &&
+          getComputedStyle(el.parentElement).flexDirection.startsWith("row"))
+      )
+        return "after";
+      return "title";
+    }
+    return "inside";
+  }
+  function renderTranslation(s, placement = translationPlacement(s.el)) {
+    s.slot?.remove();
+    s.slot = null;
+    removeUiTitle(s);
+    s.placement = placement;
+    s.compact = placement === "compact";
+    if (placement === "title") {
+      setUiTitle(s, s.el);
+      return;
+    }
+    const { h, root } = host();
+    const output = document.createElement("span");
+    output.className = "translation";
+    output.lang = "zh-CN";
+    output.textContent = s.translation;
+    output.style.cssText =
+      "border:0;padding:0;margin:8px 0 0;font:inherit;color:inherit;line-height:inherit;";
+    root.append(output);
+    if (placement === "after") {
+      const computed = getComputedStyle(s.el);
+      h.style.setProperty("font", computed.font, "important");
+      h.style.setProperty("color", computed.color, "important");
+      h.style.setProperty("line-height", computed.lineHeight, "important");
+      s.el.after(h);
+    } else if (s.compact) {
+      const walk = document.createTreeWalker(s.el, NodeFilter.SHOW_TEXT, {
+        acceptNode: (n) =>
+          !skipElement(n.parentElement) && blockFor(n) === s.el
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT,
+      });
+      let source, last;
+      while ((source = walk.nextNode())) last = source;
+      h.style.setProperty("display", "inline", "important");
+      h.style.setProperty("min-width", "0", "important");
+      h.style.setProperty("flex", "0 1 auto", "important");
+      h.style.setProperty("pointer-events", "none", "important");
+      output.style.cssText =
+        "display:inline;border:0;padding:0;margin:0 0 0 .45em;font:inherit;color:inherit;line-height:inherit;white-space:nowrap;";
+      if (last) last.after(h);
+      else s.el.append(h);
+    } else s.el.append(h);
+    s.slot = h;
+    fitCompact(s);
+  }
   function scan(root = document.body) {
     if (!active) return;
     if (!root?.isConnected) return;
@@ -1070,22 +1191,13 @@
     if (!root || root.closest(`[${OWN}]`)) return;
     localizeXDates(root);
     const visibility = new Map();
-    // 隐藏/改为非正文后可能已没有可遍历文字，也必须清掉已有译文及待返回任务。
-    for (const [el, s] of states) {
-      if (
-        !el.isConnected ||
-        ((root.contains(el) || el.contains(root)) &&
-          !stateEligible(s, stateText(s, visibility), visibility))
-      )
-        discardState(s);
-    }
     // 以最近的语义段落分组，链接、加粗等行内元素不会把句子拆开。
     const candidates = new Set();
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         if (
           !n.textContent.trim() ||
-          n.parentElement?.closest(SKIP) ||
+          skipElement(n.parentElement) ||
           !visibleText(n, visibility)
         )
           return NodeFilter.FILTER_REJECT;
@@ -1100,6 +1212,16 @@
     const placeholders = "input[placeholder],textarea[placeholder]";
     if (root.matches(placeholders)) candidates.add(root);
     for (const el of root.querySelectorAll(placeholders)) candidates.add(el);
+    // 可见候选统一在下方判断，消失的正文另行清理已有译文及待返回任务。
+    for (const [el, s] of states) {
+      if (
+        !el.isConnected ||
+        (!candidates.has(el) &&
+          (root.contains(el) || el.contains(root)) &&
+          !stateEligible(s, stateText(s, visibility), visibility))
+      )
+        discardState(s);
+    }
     if (root === document.body) limited = 0;
     for (const el of candidates) {
       const placeholder = el.matches(placeholders),
@@ -1121,19 +1243,13 @@
         continue;
       }
       let s = states.get(el);
-      if (
-        s &&
-        s.text === text &&
-        (s.phase !== "done" ||
-          s.unchanged ||
-          placeholder ||
-          s.compact === compact(el)) &&
-        (s.phase !== "done" ||
-          s.unchanged ||
-          s.slot?.isConnected ||
-          (s.placeholder && el.getAttribute("placeholder") === s.translation))
-      ) {
-        if (s.phase === "done") fitCompact(s);
+      if (s?.text === text) {
+        if (s.phase === "done" && !s.unchanged && !placeholder) {
+          const placement = translationPlacement(el);
+          if (placement !== s.placement || (!s.slot?.isConnected && !s.titleEl))
+            renderTranslation(s, placement);
+          else fitCompact(s);
+        } else if (s.phase === "idle" && nearViewport(el)) enqueue(s);
         continue;
       }
       if (s) {
@@ -1165,7 +1281,7 @@
       if (nearViewport(el)) enqueue(s);
     }
     updateStatus();
-    pump();
+    queueMicrotask(pump);
   }
   async function pump() {
     if (working >= 2 || !queue.length || !running || !active) return;
@@ -1204,7 +1320,8 @@
           return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
         });
         const batch = [];
-        const count = engine === "local" ? 1 : 6;
+        // 腾讯按段识别语言。单段不受支持时，其余段落仍可继续。
+        const count = ["local", "tencent"].includes(engine) ? 1 : 6;
         let chars = 0;
         while (queue.length && batch.length < count && chars < 4500) {
           const s = queue.shift();
@@ -1271,63 +1388,15 @@
               s.phase = "done";
               continue;
             }
-            const computed = getComputedStyle(s.el);
-            s.compact = compact(s.el);
-            const outside =
-              !s.compact &&
-              Number.parseInt(computed.webkitLineClamp, 10) > 0 &&
-              ["static", "relative"].includes(computed.position);
-            const made = host(s.el);
-            s.slot = made.h;
-            if (outside) {
-              // 只对明确的正文行数折叠外置；普通裁切容器不能被译文越过。
-              s.el.after(made.h);
-              made.h.style.setProperty("font", computed.font, "important");
-              made.h.style.setProperty("color", computed.color, "important");
-              made.h.style.setProperty(
-                "line-height",
-                computed.lineHeight,
-                "important",
-              );
-            }
-            const output = document.createElement("span");
-            output.className = "translation";
-            output.style.cssText =
-              "border:0;padding:0;margin:8px 0 0;font:inherit;color:inherit;line-height:inherit;";
-            output.lang = "zh-CN";
-            output.textContent = values[i];
-            s.translation = values[i];
-            if (s.compact) {
-              const walk = document.createTreeWalker(
-                s.el,
-                NodeFilter.SHOW_TEXT,
-                {
-                  acceptNode: (n) =>
-                    !n.parentElement?.closest(SKIP) && blockFor(n) === s.el
-                      ? NodeFilter.FILTER_ACCEPT
-                      : NodeFilter.FILTER_REJECT,
-                },
-              );
-              let source, last;
-              while ((source = walk.nextNode())) last = source;
-              if (last) last.after(made.h);
-              made.h.style.setProperty("display", "inline", "important");
-              made.h.style.setProperty("min-width", "0", "important");
-              made.h.style.setProperty("flex", "0 1 auto", "important");
-              made.h.style.setProperty("pointer-events", "none", "important");
-              output.style.cssText =
-                "display:inline;border:0;padding:0;margin:0 0 0 .45em;font:inherit;color:inherit;line-height:inherit;white-space:nowrap;";
-            }
-            made.root.append(output);
+            renderTranslation(s);
             s.phase = "done";
-            fitCompact(s);
           }
         } catch (e) {
           if (ticket !== epoch) continue;
           for (const { s, version } of batch)
             if (version === s.version) s.phase = "error";
           lastError = e.message;
-          running = false;
+          if (!e.unsupportedSegment) running = false;
         }
         if (ticket === epoch) updateStatus();
       }
@@ -1373,7 +1442,7 @@
               (n) => !(n.nodeType === 1 && n.hasAttribute(OWN)),
             ) ||
             [...r.removedNodes].some((n) =>
-              [...states.values()].some((s) => s.slot === n),
+              !n.isConnected && [...states.values()].some((s) => s.slot === n),
             )
           );
         return !r.target.parentElement?.closest(`[${OWN}]`);
@@ -1405,7 +1474,7 @@
         scheduleScan();
       }
     });
-    mutations.observe(document.body, {
+    mutations.observe(document.documentElement, {
       childList: true,
       subtree: true,
       characterData: true,
@@ -1417,6 +1486,8 @@
         "class",
         "style",
         "dir",
+        "lang",
+        "translate",
         "data-testid",
         "open",
         "inert",
@@ -1460,8 +1531,23 @@
   document.addEventListener("toggle", layerChanged, true);
   document.addEventListener("transitionend", layerChanged, true);
   document.addEventListener("animationend", layerChanged, true);
+  document.addEventListener(
+    "contentvisibilityautostatechange",
+    (event) => {
+      if (!event.skipped) scheduleScan(event.target);
+    },
+    true,
+  );
+  document.addEventListener(
+    "transitionend",
+    (event) => {
+      if (["opacity", "visibility", "display"].includes(event.propertyName))
+        scheduleScan(event.target);
+    },
+    true,
+  );
   window.addEventListener("resize", () => {
-    if (active) for (const s of states.values()) fitCompact(s);
+    if (active) scheduleScan(document.body);
   });
   function restore(suppressAuto = true) {
     clearTimeout(selectionTimer);
@@ -1478,9 +1564,11 @@
     lastError = "";
     limited = 0;
     clearTimeout(scanTimer);
+    clearTimeout(viewportTimer);
     observer?.disconnect();
     mutations?.disconnect();
     scanTimer = null;
+    viewportTimer = null;
     dirtyRoots.clear();
     for (const [el, v] of titles)
       if (el.getAttribute("title") === v.after) {
@@ -1549,7 +1637,7 @@
       range.commonAncestorContainer.nodeType === 1
         ? range.commonAncestorContainer
         : range.commonAncestorContainer.parentElement;
-    if (!container || container.closest(SKIP) || !readableElement(container))
+    if (skipElement(container, false) || !readableElement(container))
       return null;
     selectionRange = range.cloneRange();
     selectionText = text;

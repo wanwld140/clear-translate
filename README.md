@@ -1,6 +1,8 @@
 # 清译 · Clear Translate
 
-Chrome / Edge 桌面端 Manifest V3 翻译扩展。当前基线是 **清译 V5 / 1.0.4**。
+![版本 1.0.5](https://img.shields.io/badge/版本-1.0.5-237457)
+
+Chrome / Edge 桌面端 Manifest V3 翻译扩展。
 
 ## 安装
 
@@ -16,7 +18,8 @@ Chrome / Edge 桌面端 Manifest V3 翻译扩展。当前基线是 **清译 V5 /
 - 自动识别外语并翻译为简体中文，保留原文；中文段落跳过。
 - 正文内双语对照，滚动、新回复和动态内容跟译；字体、颜色、行高继承原页。
 - 划词译文紧贴选区；悬浮球可拖动、隐藏，支持自动翻译外语网页。
-- 菜单/按钮使用紧凑双语，过长标签通过悬停提示显示；支持二次弹框、popover、折叠区及 GitHub AnchoredOverlay。
+- 菜单/按钮使用紧凑双语，固定行高中放不下的译文通过悬停提示显示。支持二次弹框、popover、折叠区及 GitHub AnchoredOverlay。
+- QQ 邮箱的固定高度收件列表和账号资料保持原样，可手动划词翻译。Antigravity 首页的英文介绍可逐段翻译。
 - 输入提示文字可翻译，已填写的值保持原样。保留有身份标记的账号、作者和 GitHub 文件路径、当前分支。
 - X 帖子、引用、链接摘要适配，中文化可读取的时间提示。
 - 本地文字 PDF 原页与中文对照阅读；文件在本机解析，待译文字发送给所选服务。
@@ -39,10 +42,10 @@ Chrome / Edge 桌面端 Manifest V3 翻译扩展。当前基线是 **清译 V5 /
 npm ci --ignore-scripts --omit=optional
 npm run check
 npm test
-python package-extension.py 清译_V5 --output-dir dist
+python package-extension.py 清译_V6 --output-dir dist
 ```
 
-打包输出为 `dist/清译_V5/` 和 `dist/清译_V5.zip`。同名目标已存在时脚本拒绝覆盖。原 Codex 工作区未指定 `--output-dir` 时仍沿用原 `outputs/` 位置；克隆仓库时请使用上面的显式参数。
+打包输出为 `dist/清译_V6/` 和 `dist/清译_V6.zip`。同名目标已存在时脚本拒绝覆盖。原 Codex 工作区未指定 `--output-dir` 时仍沿用原 `outputs/` 位置；克隆仓库时请使用上面的显式参数。
 
 ```sh
 npm run test:ui
