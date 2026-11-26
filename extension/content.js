@@ -18,6 +18,14 @@
       el.closest(".comhead,.subtext,.pagetop,.yclinks")
     )
       return true;
+    if (pageTranslation && isX) {
+      const button = el.closest('button,[role="button"]');
+      if (
+        el.closest('[data-testid="tweet-text-show-more-link"]') ||
+        button?.parentElement.closest(`${X_POST},${X_FLOW_TEXT}[lang]`)
+      )
+        return true;
+    }
     const optOut = el.closest(OPT_OUT);
     if (!optOut) return false;
     // 启用清译后允许翻译整页级别的 opt-out，局部代码、演示等标记仍有效。
@@ -227,6 +235,14 @@
   const isX = /(^|\.)(x\.com|twitter\.com)$/i.test(location.hostname);
   const X_POST = '[data-testid="tweetText"]';
   const X_FLOW_TEXT = 'article div[dir="auto"]';
+  const X_ARTICLE_VIEW = '[data-testid="twitterArticleReadView"]';
+  const X_ARTICLE_TITLE =
+    '[data-testid="twitter-article-title"],[data-testid="twitterArticleTitle"]';
+  const X_ARTICLE_TEXT =
+    '[data-testid="twitterArticleRichTextView"],[data-testid="longformRichTextComponent"]';
+  const X_ARTICLE_BLOCK =
+    '[data-block="true"],p,li,h1,h2,h3,h4,h5,h6,blockquote,figcaption';
+  const X_EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
   let ballHost, ballRoot, ballButton, ballPanel, ballEngine, ballNote;
   let uiObserver, uiBody;
   // 存储键沿用旧版本autoEnglish，V4起表示自动翻译外语页，保留已有开关选择。
@@ -826,8 +842,23 @@
   function readText(el, visibility = new Map()) {
     const animated = animatedProse(el, visibility);
     if (animated) return animated;
-    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+    const includeEmoji = isX && el.matches(`${X_POST},${X_FLOW_TEXT}`);
+    const nodeTypes =
+      NodeFilter.SHOW_TEXT | (includeEmoji ? NodeFilter.SHOW_ELEMENT : 0);
+    const walk = document.createTreeWalker(el, nodeTypes, {
       acceptNode(n) {
+        if (n.nodeType === 1) {
+          if (
+            !n.matches('img[alt][src*="/emoji/"]') ||
+            !X_EMOJI.test(n.alt) ||
+            skipElement(n) ||
+            blockFor(n) !== el ||
+            !readableElement(n, visibility) ||
+            !n.getClientRects().length
+          )
+            return NodeFilter.FILTER_SKIP;
+          return NodeFilter.FILTER_ACCEPT;
+        }
         return skipElement(n.parentElement) ||
           blockFor(n) !== el ||
           !visibleText(n, visibility)
@@ -841,30 +872,47 @@
     while ((n = walk.nextNode())) {
       const block = n.parentElement.closest(BLOCK);
       if (previousBlock && block !== previousBlock) text += " ";
-      text += n.textContent;
+      text += n.nodeType === 1 ? n.alt : n.textContent;
       previousBlock = block;
     }
     return normal(text);
   }
   function blockFor(node) {
-    const identity = node.parentElement?.closest(IDENTITY);
-    if (identity && (!isX || node.parentElement.closest(LAYER))) {
-      const prose = node.parentElement.closest(PROSE);
+    const source = node.parentElement;
+    if (!source) return null;
+    const layer = source.closest(LAYER);
+    const identity = source.closest(IDENTITY);
+    if (identity && (!isX || layer)) {
+      const prose = source.closest(PROSE);
       if (!prose || identity.contains(prose)) return null;
     }
-    if (!isX || node.parentElement?.closest(LAYER)) {
+    if (isX) {
+      const tweet = source.closest(X_POST);
+      if (tweet) return tweet;
+      const article = source.closest(X_ARTICLE_VIEW);
+      if (article) {
+        const title = source.closest(X_ARTICLE_TITLE);
+        if (title && article.contains(title)) return title;
+        const rich = source.closest(X_ARTICLE_TEXT);
+        if (rich && article.contains(rich)) {
+          const block = source.closest(X_ARTICLE_BLOCK);
+          if (block && rich.contains(block)) return block;
+        }
+        // 阅读器内的作者、按钮和提示不走普通弹层取文路径。
+        return null;
+      }
+    }
+    if (!isX || layer) {
       const control = uiTarget(node);
       if (control) return control;
-      for (let el = node.parentElement; el; el = el.parentElement) {
+      for (let el = source; el; el = el.parentElement) {
         if (el.matches(BLOCK) && getComputedStyle(el).display !== "contents")
           return el;
       }
       return null;
     }
     // X只使用已确认的正文入口，身份、导航、辅助提示不回退到整页扫描。
-    const tweet = node.parentElement?.closest(X_POST);
-    if (tweet) return tweet;
-    const flow = node.parentElement?.closest(X_FLOW_TEXT);
+    const flow = source.closest(X_FLOW_TEXT);
     if (
       flow &&
       ["pre-wrap", "pre-line", "break-spaces"].includes(
@@ -872,10 +920,10 @@
       )
     )
       return flow;
-    const card = node.parentElement?.closest(
+    const card = source.closest(
       'article [data-testid="card.wrapper"]',
     );
-    const leaf = node.parentElement?.closest(BLOCK);
+    const leaf = source.closest(BLOCK);
     return card && leaf && card.contains(leaf) ? leaf : null;
   }
   function nearViewport(el) {

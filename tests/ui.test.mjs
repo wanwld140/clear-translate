@@ -156,6 +156,7 @@ export async function runUiRegression(options={}){
     }
     const feed=await fs.readFile(path.join(root,'tests/fixtures/x-feed.html'),'utf8');
     await context.route('https://x.com/clear-translate-ui-test',r=>r.fulfill({contentType:'text/html',body:feed}));
+    await context.route('https://abs.twimg.com/emoji/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>'}));
     const x=await context.newPage();
     x.on('pageerror',error=>errors.push(error.message));
     await x.goto('https://x.com/clear-translate-ui-test');
@@ -163,6 +164,21 @@ export async function runUiRegression(options={}){
     await x.locator('#tweet .translation').waitFor();
     await x.locator('#quote + '+own+' .translation').waitFor();
     await x.locator('#card-body .translation').waitFor();
+    await x.locator('#long-post .translation').waitFor();
+    assert.match(await x.locator('#long-post .translation').textContent(),/🎉.*@ExampleDev/u);
+    assert.ok(!(await worker.evaluate(()=>testRequests)).some(text=>text.includes('Show more')||text.includes('Screenshot description')));
+    await x.locator('#show-more').click();
+    assert.match(await x.locator('#long-post .translation').textContent(),/starts next week/);
+    await x.locator('#reply-body .translation').waitFor();
+    const currentPost=x.locator('#current-long-post .translation');
+    await currentPost.waitFor();
+    assert.doesNotMatch(await currentPost.textContent(),/View full post|quoted author/);
+    await x.locator('#current-quote .translation').waitFor();
+    await x.locator('#current-show-more').click();
+    assert.match(await currentPost.textContent(),/rollout dates follow/);
+    for(const id of ['article-title','article-paragraph','article-list','article-quote'])
+      await x.locator('#'+id+' .translation').waitFor();
+    assert.equal(await x.locator('#article-code '+own+',#article-author '+own).count(),0);
     assert.equal(await x.locator('.profile '+own+',.right '+own+',#a11y '+own).count(),0);
     assert.match(await x.locator('#stamp').getAttribute('title'),/10月28日/);
     await x.locator('#lazy').evaluate(el=>el.classList.remove('hidden'));
@@ -192,7 +208,7 @@ export async function runUiRegression(options={}){
     assert.match(await tencent.locator('button.orb').getAttribute('title'),/腾讯未能识别/);
     await tencent.close();
     assert.deepEqual(errors,[]);
-    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixedRows:true,mailPreviewProtection:true,linkedCardsAndBoxlessWrappers:true,scopedOptOut:true,animatedText:true,delayedVisibility:true,languageChange:true,scrollAndRecycle:true,forumParagraphOrder:true,xPostsAndDates:true,tencentIsolatedError:true,fixtureOnly:true};
+    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixedRows:true,mailPreviewProtection:true,linkedCardsAndBoxlessWrappers:true,scopedOptOut:true,animatedText:true,delayedVisibility:true,languageChange:true,scrollAndRecycle:true,forumParagraphOrder:true,xPostFormatsAndDates:true,tencentIsolatedError:true,fixtureOnly:true};
   }finally{await context.close();}
 }
 

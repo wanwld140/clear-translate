@@ -1,6 +1,6 @@
 # 清译 · Clear Translate
 
-![版本 1.0.6](https://img.shields.io/badge/版本-1.0.6-237457)
+![版本 1.0.7](https://img.shields.io/badge/版本-1.0.7-237457)
 
 Chrome / Edge 桌面端 Manifest V3 翻译扩展。
 
@@ -21,7 +21,7 @@ Chrome / Edge 桌面端 Manifest V3 翻译扩展。
 - 菜单/按钮使用紧凑双语，固定行高中放不下的译文通过悬停提示显示。支持二次弹框、popover、折叠区及 GitHub AnchoredOverlay。
 - QQ 邮箱的固定高度收件列表和账号资料保持原样，可手动划词翻译。Antigravity 首页的英文介绍可逐段翻译。
 - 输入提示文字可翻译，已填写的值保持原样。保留有身份标记的账号、作者和 GitHub 文件路径、当前分支。
-- X 帖子、引用、链接摘要适配，中文化可读取的时间提示。
+- X 帖子、回复、引用、展开长帖、链接摘要及文章标题和正文适配，中文化可读取的时间提示。
 - 本地文字 PDF 原页与中文对照阅读；文件在本机解析，待译文字发送给所选服务。
 - 已有字幕翻译为试用功能，支持 YouTube DOM 字幕及 YouTube/X 暴露的字幕轨道。
 
@@ -29,6 +29,7 @@ Chrome / Edge 桌面端 Manifest V3 翻译扩展。
 
 **未完成的验证和限制：**
 
+- X 公开帖、回复、引用和长帖展开已核对网页结构。扩展在隔离结构上通过回归，真实 X 页面中的扩展集成及文章、投票、社区注释尚未现场验收。
 - 公开 GitHub Code 菜单已实测；登录后的账号设置页主要通过对应结构回归，尚未直接实测。
 - YouTube 实机播放遇到登录/机器人确认；公开 X 样例未暴露可读字幕。字幕轨道、时钟和 DOM 适配测试不能替代两平台完整验收。
 - 不做无字幕语音识别或扫描 PDF OCR，不导出重新排版的译文 PDF。文字 PDF 当前最大 100 MB。
@@ -42,10 +43,10 @@ Chrome / Edge 桌面端 Manifest V3 翻译扩展。
 npm ci --ignore-scripts --omit=optional
 npm run check
 npm test
-python package-extension.py 清译_V7 --output-dir dist
+python package-extension.py 清译_V8 --output-dir dist
 ```
 
-打包输出为 `dist/清译_V7/` 和 `dist/清译_V7.zip`。同名目标已存在时脚本拒绝覆盖。原 Codex 工作区未指定 `--output-dir` 时仍沿用原 `outputs/` 位置；克隆仓库时请使用上面的显式参数。
+打包输出为 `dist/清译_V8/` 和 `dist/清译_V8.zip`。同名目标已存在时脚本拒绝覆盖。原 Codex 工作区未指定 `--output-dir` 时仍沿用原 `outputs/` 位置；克隆仓库时请使用上面的显式参数。
 
 ```sh
 npm run test:ui

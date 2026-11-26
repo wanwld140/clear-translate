@@ -16,6 +16,39 @@ body{font:16px/1.7 Arial;margin:0;color:#15202b;background:white}.sr-only{positi
 </article>
 <article class="post hidden" id="lazy"><div dir="auto" style="white-space:pre-wrap">This post appears after the application removes its hidden class.</div></article>
 <article class="post"><div id="nested-post" dir="auto" class="nested" style="white-space:pre-wrap"><p>The first paragraph of a new post.</p><p>The second paragraph keeps its own line.</p><span class="hidden" id="hidden-inline">Do not send this invisible paragraph to a translation service.</span></div><div dir="auto" id="article-meta">Metadata outside the post body</div></article>
+<article class="post"><a href="/author">Sample author</a>
+<div id="long-post" data-testid="tweetText" dir="auto">The release finally landed <img alt="🎉" width="16" height="16" src="https://abs.twimg.com/emoji/v2/svg/1f389.svg"> for <a href="/ExampleDev">@ExampleDev</a>. <button data-testid="tweet-text-show-more-link" id="show-more">Show more</button></div>
+<div><img src="data:," width="40" height="20" alt="Screenshot description is not a post paragraph."></div>
+</article>
+<article class="post"><div id="reply-body" data-testid="tweetText">The reply describes a different rollout schedule.</div></article>
+<article class="post">
+  <div id="current-long-post" dir="auto" lang="en" style="white-space:pre-wrap"><span>The same preview is shown in the newer X interface. </span><button id="current-show-more" lang="en">View full post</button></div>
+  <article><div id="current-quote" dir="auto" lang="en" style="white-space:pre-wrap">The quoted author gives an independent explanation.</div></article>
+</article>
+<div role="dialog" aria-label="Article" id="article-reader">
+  <article data-testid="twitterArticleReadView">
+    <div id="article-author" data-testid="User-Name">Publisher Display Name</div>
+    <div id="article-title" data-testid="twitter-article-title">Details of the staged release</div>
+    <div data-testid="longformRichTextComponent">
+      <div data-block="true" id="article-paragraph"><span>This article preserves its</span> <strong>formatting and original words</strong>.</div>
+      <ul><li id="article-list">The first rollout cohort includes enterprise accounts.</li></ul>
+      <blockquote id="article-quote">Quoted prose in the article stays in flow.</blockquote>
+      <pre id="article-code">sudo keep-this-command-original</pre>
+    </div>
+  </article>
+</div>
 </main>
 <div class="right"><h2 id="sidebar-title">You might like</h2><div id="sidebar-user">SpaceX @SpaceX</div><div>What is happening</div></div>
+<script>
+  document.querySelector('#show-more').onclick = () => {
+    document.querySelector('#long-post').replaceChildren(
+      'The release finally landed. The stable rollout starts next week for enterprise and later for the free tier.'
+    );
+  };
+  document.querySelector('#current-show-more').onclick = () => {
+    document.querySelector('#current-long-post').replaceChildren(
+      'The same preview is shown in the newer X interface. The specific rollout dates follow below.'
+    );
+  };
+</script>
 </body></html>

@@ -1,13 +1,13 @@
 {
   "name": "clear-translate",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "type": "module",
   "description": "清译：Chrome/Edge 自动识别外语的网页双语翻译扩展",
   "scripts": {
     "test": "node core.test.mjs",
     "check": "node scripts/check.mjs",
     "test:ui": "node tests/ui.test.mjs",
-    "build": "python package-extension.py 清译_V7 --output-dir dist"
+    "build": "python package-extension.py 清译_V8 --output-dir dist"
   },
   "keywords": [],
   "author": "",
