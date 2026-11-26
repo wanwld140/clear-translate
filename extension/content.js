@@ -38,6 +38,8 @@
   const CONTROL =
     'a[href],button,label,summary,[role="button"],[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[role="option"],[role="tooltip"]';
   const PROSE = "p,h1,h2,h3,h4,h5,h6,blockquote,figcaption,td,th,dd,dt";
+  const SPLIT_PROSE =
+    ':is(p,h1,h2,h3,h4,h5,h6)[aria-label]:has(>[aria-hidden="true"])';
   const isGithub = /(^|\.)github\.com$/i.test(location.hostname);
   const IDENTITY =
     '[data-login],[data-hovercard-type="user"],[data-hovercard-type="organization"],[data-hovercard-type="bot"],[rel="author"],[itemprop="name"],[itemprop="additionalName"],.author,.p-name,.p-nickname' +
@@ -308,6 +310,15 @@
       letters = 0,
       foreign = 0,
       n;
+    for (const el of splitParagraphs(root)) {
+      const text = animatedProse(el, visibility);
+      if (!text) continue;
+      const count = globalThis.clearTranslateLanguage.counts(text).letters;
+      seen.add(el);
+      sampled += text.length;
+      letters += count;
+      if (translatable(text, el)) foreign += count;
+    }
     while (sampled < 16000 && (n = walk.nextNode())) {
       const block = blockFor(n);
       if (!block || seen.has(block)) continue;
@@ -789,7 +800,32 @@
     range.selectNodeContents(node);
     return [...range.getClientRects()].some((r) => r.width > 0 && r.height > 1);
   }
+  function splitParagraphs(root) {
+    if (isX) return [];
+    const owner = root.closest(SPLIT_PROSE);
+    const descendants = root.querySelectorAll(SPLIT_PROSE);
+    return owner ? [owner, ...descendants] : descendants;
+  }
+  function animatedProse(el, visibility) {
+    if (!el.matches(SPLIT_PROSE) || skipElement(el) ||
+      !readableElement(el, visibility)) return "";
+    const label = normal(el.getAttribute("aria-label") || "");
+    if (!label || label !== normal(el.textContent)) return "";
+    const pieces = [...el.children].filter(child => !child.hasAttribute(OWN));
+    if (pieces.length < 2 || !pieces.every(child => {
+      const css = getComputedStyle(child);
+      const rect = child.getBoundingClientRect();
+      return child.getAttribute("aria-hidden") === "true" &&
+        css.position === "relative" && css.display === "inline-block" &&
+        css.visibility === "visible" && Number(css.opacity) > 0 &&
+        rect.width > 1 && rect.height > 1 && !clippedCompletely(css, rect);
+    })) return "";
+    // 拆字动画的可视片段和无障碍整句相同，只取一次完整正文。
+    return label;
+  }
   function readText(el, visibility = new Map()) {
+    const animated = animatedProse(el, visibility);
+    if (animated) return animated;
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         return skipElement(n.parentElement) ||
@@ -1215,7 +1251,7 @@
     localizeXDates(root);
     const visibility = new Map();
     // 以最近的语义段落分组，链接、加粗等行内元素不会把句子拆开。
-    const candidates = new Set();
+    const candidates = new Set(splitParagraphs(root));
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         if (
@@ -1506,6 +1542,7 @@
         "title",
         "hidden",
         "aria-hidden",
+        "aria-label",
         "class",
         "style",
         "dir",

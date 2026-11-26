@@ -20,9 +20,9 @@ jobs:
       - run: npm ci --ignore-scripts --omit=optional
       - run: npm run check
       - run: npm test
-      - run: python package-extension.py 清译_V6 --output-dir dist
+      - run: python package-extension.py 清译_V7 --output-dir dist
       - uses: actions/upload-artifact@v4
         with:
-          name: clear-translate-v6
-          path: dist/清译_V6.zip
+          name: clear-translate-v7
+          path: dist/清译_V7.zip
           if-no-files-found: error

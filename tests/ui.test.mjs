@@ -113,8 +113,23 @@ export async function runUiRegression(options={}){
         assert.ok(!(await worker.evaluate(()=>testRequests)).some(text=>/fake mail preview|Synthetic Account/.test(text)));
         assert.equal(await site.locator('.feature-description '+own).count(),0);
       }else if(domain==='antigravity.google'){
-        await site.locator('.feature-description .translation').waitFor();
-        assert.equal(await site.locator('.feature-description').getAttribute('translate'),'no');
+        const description=site.locator('.feature-description');
+        await description.locator('.translation').waitFor();
+        assert.equal(await description.getAttribute('translate'),'no');
+        await description.evaluate(el=>{
+          const source='A fresh complete paragraph is split into visible words.';
+          el.setAttribute('aria-label',source);
+          el.replaceChildren(...source.split(' ').flatMap((word,index)=>{
+            const part=document.createElement('span');
+            part.setAttribute('aria-hidden','true');
+            part.style.cssText='display:inline-block;position:relative';
+            part.textContent=word;
+            return index ? [' ',part] : [part];
+          }));
+        });
+        assert.match(await description.locator('.translation').textContent(),/fresh complete paragraph/);
+        await description.evaluate(el=>el.querySelector('span[aria-hidden]').style.visibility='hidden');
+        await description.locator(own).waitFor({state:'detached'});
       }else{
         await site.locator('#mixed-comment > '+own+' .translation').waitFor();
         await site.locator('#subsequent-paragraph .translation').waitFor();
@@ -177,7 +192,7 @@ export async function runUiRegression(options={}){
     assert.match(await tencent.locator('button.orb').getAttribute('title'),/腾讯未能识别/);
     await tencent.close();
     assert.deepEqual(errors,[]);
-    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixedRows:true,mailPreviewProtection:true,linkedCardsAndBoxlessWrappers:true,scopedOptOut:true,delayedVisibility:true,languageChange:true,scrollAndRecycle:true,forumParagraphOrder:true,xPostsAndDates:true,tencentIsolatedError:true,fixtureOnly:true};
+    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixedRows:true,mailPreviewProtection:true,linkedCardsAndBoxlessWrappers:true,scopedOptOut:true,animatedText:true,delayedVisibility:true,languageChange:true,scrollAndRecycle:true,forumParagraphOrder:true,xPostsAndDates:true,tencentIsolatedError:true,fixtureOnly:true};
   }finally{await context.close();}
 }
 

@@ -1,6 +1,6 @@
 # 清译 · Clear Translate
 
-![版本 1.0.5](https://img.shields.io/badge/版本-1.0.5-237457)
+![版本 1.0.6](https://img.shields.io/badge/版本-1.0.6-237457)
 
 Chrome / Edge 桌面端 Manifest V3 翻译扩展。
 
@@ -42,10 +42,10 @@ Chrome / Edge 桌面端 Manifest V3 翻译扩展。
 npm ci --ignore-scripts --omit=optional
 npm run check
 npm test
-python package-extension.py 清译_V6 --output-dir dist
+python package-extension.py 清译_V7 --output-dir dist
 ```
 
-打包输出为 `dist/清译_V6/` 和 `dist/清译_V6.zip`。同名目标已存在时脚本拒绝覆盖。原 Codex 工作区未指定 `--output-dir` 时仍沿用原 `outputs/` 位置；克隆仓库时请使用上面的显式参数。
+打包输出为 `dist/清译_V7/` 和 `dist/清译_V7.zip`。同名目标已存在时脚本拒绝覆盖。原 Codex 工作区未指定 `--output-dir` 时仍沿用原 `outputs/` 位置；克隆仓库时请使用上面的显式参数。
 
 ```sh
 npm run test:ui
