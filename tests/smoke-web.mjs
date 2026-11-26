@@ -134,6 +134,7 @@ async function smoke([category, url, preferred]) {
     outcome.first = await translated(firstTarget);
     if (outcome.first && process.argv.includes("--capture")) {
       await page.mouse.move(0, 0);
+      await page.locator(".panel").waitFor({state: "hidden", timeout: 1500}).catch(() => {});
       outcome.screenshot = path.join(profile, new URL(url).hostname + ".png");
       await page.screenshot({path: outcome.screenshot});
     }

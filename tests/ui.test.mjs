@@ -92,7 +92,7 @@ export async function runUiRegression(options={}){
     await page.close();
     await worker.evaluate(()=>testDelay=20);
     const layout=await fs.readFile(path.join(root,'tests/fixtures/page-layout.html'),'utf8');
-    for(const domain of ['mail.qq.com','antigravity.google']){
+    for(const domain of ['mail.qq.com','antigravity.google','news.ycombinator.com']){
       const url=`https://${domain}/clear-translate-ui-test`;
       await context.route(url,r=>r.fulfill({contentType:'text/html',body:layout}));
       const site=await context.newPage();
@@ -112,9 +112,15 @@ export async function runUiRegression(options={}){
         assert.equal(await site.locator('.mail-list-page-wide-item '+own+',.xmail-cmp-account '+own).count(),0);
         assert.ok(!(await worker.evaluate(()=>testRequests)).some(text=>/fake mail preview|Synthetic Account/.test(text)));
         assert.equal(await site.locator('.feature-description '+own).count(),0);
-      }else{
+      }else if(domain==='antigravity.google'){
         await site.locator('.feature-description .translation').waitFor();
         assert.equal(await site.locator('.feature-description').getAttribute('translate'),'no');
+      }else{
+        await site.locator('#mixed-comment > '+own+' .translation').waitFor();
+        await site.locator('#subsequent-paragraph .translation').waitFor();
+        assert.equal(await site.locator('#mixed-comment > '+own+' + #subsequent-paragraph').count(),1);
+        assert.equal(await site.locator('.comhead '+own).count(),0);
+        assert.ok(!(await worker.evaluate(()=>testRequests)).some(text=>text.includes("comment author's metadata")));
       }
       assert.equal(await site.locator('nav '+own+', p[translate="no"]:not(.feature-description) '+own).count(),0);
       if(domain==='mail.qq.com'){
@@ -171,7 +177,7 @@ export async function runUiRegression(options={}){
     assert.match(await tencent.locator('button.orb').getAttribute('title'),/腾讯未能识别/);
     await tencent.close();
     assert.deepEqual(errors,[]);
-    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixedRows:true,mailPreviewProtection:true,linkedCardsAndBoxlessWrappers:true,scopedOptOut:true,delayedVisibility:true,languageChange:true,scrollAndRecycle:true,xPostsAndDates:true,tencentIsolatedError:true,fixtureOnly:true};
+    return {menuBounds:true,originalTextAndClick:true,secondaryDialog:true,popover:true,details:true,exactRestore:true,inputValueProtected:true,lateResultDiscarded:true,fixedRows:true,mailPreviewProtection:true,linkedCardsAndBoxlessWrappers:true,scopedOptOut:true,delayedVisibility:true,languageChange:true,scrollAndRecycle:true,forumParagraphOrder:true,xPostsAndDates:true,tencentIsolatedError:true,fixtureOnly:true};
   }finally{await context.close();}
 }
 

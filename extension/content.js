@@ -7,10 +7,17 @@
   const OPT_OUT = '[translate="no"],.notranslate';
   const isQQMail = /(^|\.)mail\.qq\.com$/i.test(location.hostname);
   const isAntigravity = location.hostname === "antigravity.google";
+  const isHackerNews = location.hostname === "news.ycombinator.com";
   const MAIL_LIST = ".mail-list-page-wide-item,.xmail-cmp-account";
   function skipElement(el, pageTranslation = true) {
     if (!el || el.closest(SKIP)) return true;
     if (pageTranslation && isQQMail && el.closest(MAIL_LIST)) return true;
+    if (
+      pageTranslation &&
+      isHackerNews &&
+      el.closest(".comhead,.subtext,.pagetop,.yclinks")
+    )
+      return true;
     const optOut = el.closest(OPT_OUT);
     if (!optOut) return false;
     // 启用清译后允许翻译整页级别的 opt-out，局部代码、演示等标记仍有效。
@@ -1139,6 +1146,21 @@
     }
     return "inside";
   }
+  function lastSourceText(el) {
+    const visibility = new Map();
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        normal(node.textContent) &&
+        !skipElement(node.parentElement) &&
+        blockFor(node) === el &&
+        visibleText(node, visibility)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+    });
+    let node, last;
+    while ((node = walk.nextNode())) last = node;
+    return last;
+  }
   function renderTranslation(s, placement = translationPlacement(s.el)) {
     s.slot?.remove();
     s.slot = null;
@@ -1164,14 +1186,7 @@
       h.style.setProperty("line-height", computed.lineHeight, "important");
       s.el.after(h);
     } else if (s.compact) {
-      const walk = document.createTreeWalker(s.el, NodeFilter.SHOW_TEXT, {
-        acceptNode: (n) =>
-          !skipElement(n.parentElement) && blockFor(n) === s.el
-            ? NodeFilter.FILTER_ACCEPT
-            : NodeFilter.FILTER_REJECT,
-      });
-      let source, last;
-      while ((source = walk.nextNode())) last = source;
+      const last = lastSourceText(s.el);
       h.style.setProperty("display", "inline", "important");
       h.style.setProperty("min-width", "0", "important");
       h.style.setProperty("flex", "0 1 auto", "important");
@@ -1180,7 +1195,15 @@
         "display:inline;border:0;padding:0;margin:0 0 0 .45em;font:inherit;color:inherit;line-height:inherit;white-space:nowrap;";
       if (last) last.after(h);
       else s.el.append(h);
-    } else s.el.append(h);
+    } else {
+      // 有些论坛把首段直接放进容器，后续段落各有一个 p。译文贴回自己的原文。
+      let anchor = lastSourceText(s.el);
+      while (anchor && anchor.parentElement !== s.el) anchor = anchor.parentElement;
+      let next = anchor?.nextSibling;
+      while (next && !(next.nodeType === 1 && next.matches(BLOCK)))
+        next = next.nextSibling;
+      s.el.insertBefore(h, next ?? null);
+    }
     s.slot = h;
     fitCompact(s);
   }
